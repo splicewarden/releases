@@ -38,6 +38,17 @@ jobs:
           New-Item out -ItemType Directory -Force | Out-Null
           gh release download $env:DRAFT -p "*.msix" -D out --clobber
           exit $LASTEXITCODE
+      - name: Exercise the CLI inside the submitted MSIX
+        shell: pwsh
+        run: |
+          $package = "out/SpliceWarden-1.1.0.0-$env:ARCH.msix"
+          $digests = @{ x64 = "4e3fa855e9f40f3f6ab1f0bb0f29582a862afddb7fc96a2c49dcd532a4a5e432"; arm64 = "44b44494816f9a4b0d8b33c3268ade0f861ebfcfc6b22e24a10b356bfd47be09" }
+          if ((Get-FileHash $package).Hash -ne $digests[$env:ARCH]) { throw "Unexpected submitted package" }
+          [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $package).Path,"$PWD/verified")
+          gh api "repos/$env:GH_REPO/contents/checks/handoff.py?ref=$env:GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' | Set-Content -Encoding utf8 handoff.py
+          if ($LASTEXITCODE) { exit 1 }
+          python handoff.py verified/splicewarden-cli.exe
+          exit $LASTEXITCODE
       - name: Install and exercise native package
         shell: powershell
         run: |
