@@ -22,6 +22,12 @@ jobs:
         shell: pwsh
         run: |
           & .\input\package.ps1 -InputDir "$PWD\input" -OutputDir "$PWD\out"
+      - name: Stage unsigned Store packages
+        shell: pwsh
+        run: |
+          $files=(Get-ChildItem out\*.msix).FullName
+          gh release upload $env:DRAFT @files --clobber
+          exit $LASTEXITCODE
       - name: Install and exercise x64 package
         shell: powershell
         run: |
@@ -50,7 +56,8 @@ jobs:
           if (!$p) { throw 'Start menu activation did not start the registered application' }
           try {
             if (!$p.WaitForInputIdle(30000)) { throw 'Desktop UI failed to initialize' }
-            $p.Refresh()
+            $deadline=[DateTime]::UtcNow.AddSeconds(40)
+            do { Start-Sleep -Milliseconds 300; $p.Refresh() } until ($p.HasExited -or $p.MainWindowTitle -eq 'SpliceWarden' -or [DateTime]::UtcNow -gt $deadline)
             if ($p.HasExited -or $p.MainWindowTitle -ne 'SpliceWarden') { throw 'Installed desktop window missing' }
             Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Drawing
             $window=[Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
@@ -82,9 +89,9 @@ jobs:
             $bitmap.Dispose()
           } finally { if (!$p.HasExited) { $p.Kill() } }
           exit 0
-      - name: Save unsigned Store submissions to draft
+      - name: Save verified Windows screenshot
         shell: pwsh
         run: |
           $files=(Get-ChildItem out\*.msix).FullName
-          gh release upload $env:DRAFT @files windows-demo.png --clobber
+          gh release upload $env:DRAFT windows-demo.png --clobber
           exit $LASTEXITCODE
