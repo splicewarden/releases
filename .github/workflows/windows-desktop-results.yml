@@ -1,7 +1,7 @@
 name: Inspect release UI delivery differences
 on: workflow_dispatch
 permissions:
-  contents: read
+  contents: write
 jobs:
   compare:
     runs-on: windows-2022
