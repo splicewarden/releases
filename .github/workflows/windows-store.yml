@@ -50,14 +50,16 @@ jobs:
           & $cli -require-pro
           if (!$LASTEXITCODE) { throw 'Free granted paid operation' }
           Start-Process explorer.exe "shell:AppsFolder\$($pkg.PackageFamilyName)!SpliceWarden"
-          $deadline=[DateTime]::UtcNow.AddSeconds(40)
-          do { Start-Sleep -Milliseconds 400; $p=Get-Process SpliceWarden -ErrorAction SilentlyContinue | Select-Object -First 1 } until ($p -or [DateTime]::UtcNow -gt $deadline)
-          if (!$p) { throw 'Start menu activation did not start the registered application' }
+          $deadline=[DateTime]::UtcNow.AddSeconds(50)
+          do {
+            Start-Sleep -Milliseconds 500
+            $p=Get-Process SpliceWarden -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'SpliceWarden' -and $_.MainWindowHandle } | Select-Object -First 1
+          } until ($p -or [DateTime]::UtcNow -gt $deadline)
+          if (!$p) {
+            Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-2)} -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -in @('.NET Runtime','Application Error') } | Select-Object -First 4 -ExpandProperty Message
+            throw 'Start menu activation did not expose the application window'
+          }
           try {
-            if (!$p.WaitForInputIdle(30000)) { throw 'Desktop UI failed to initialize' }
-            $deadline=[DateTime]::UtcNow.AddSeconds(40)
-            do { Start-Sleep -Milliseconds 300; $p.Refresh() } until ($p.HasExited -or $p.MainWindowTitle -eq 'SpliceWarden' -or [DateTime]::UtcNow -gt $deadline)
-            if ($p.HasExited -or $p.MainWindowTitle -ne 'SpliceWarden') { throw 'Installed desktop window missing' }
             Add-Type -AssemblyName System.Drawing
             Add-Type @'
           using System;
