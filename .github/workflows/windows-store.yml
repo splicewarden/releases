@@ -49,6 +49,7 @@ jobs:
           if ((& $cli -plan) -ne 'Free') { throw 'Unexpected default plan' }
           & $cli -require-pro
           if (!$LASTEXITCODE) { throw 'Free granted paid operation' }
+          if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) { Set-DisplayResolution -Width 1600 -Height 900 -Force -ErrorAction Continue }
           Start-Process explorer.exe "shell:AppsFolder\$($pkg.PackageFamilyName)!SpliceWarden"
           $deadline=[DateTime]::UtcNow.AddSeconds(50)
           do {
@@ -67,6 +68,8 @@ jobs:
           using System.Collections.Generic;
           using System.Runtime.InteropServices;
           public class WindowCapture {
+              [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+              [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out Rect r);
               public delegate bool EnumProc(IntPtr h, IntPtr l);
               [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr target, uint flags);
               [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr l);
@@ -99,7 +102,9 @@ jobs:
               $values=[WindowCapture]::Children($p.MainWindowHandle).Values
             } until (($values -match 'Located 1 of 3') -or [DateTime]::UtcNow -gt $deadline)
             if (!($values -match 'Located 1 of 3')) { throw ('GUI demo did not show the verified result: ' + ($values -join ' | ')) }
-            $r=@{Width=1366;Height=768}
+            $rect=New-Object WindowCapture+Rect
+            [WindowCapture]::GetWindowRect($p.MainWindowHandle,[ref]$rect) | Out-Null
+            $r=@{Width=$rect.Right-$rect.Left;Height=$rect.Bottom-$rect.Top}
             $bitmap=New-Object Drawing.Bitmap([int]$r.Width,[int]$r.Height)
             $g=[Drawing.Graphics]::FromImage($bitmap)
             $dc=$g.GetHdc()
