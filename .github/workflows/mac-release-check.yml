@@ -15,9 +15,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
-          gh release download v0.1.0 -p SHA256SUMS -p '*.zip'
+          gh release download v0.1.1 -p SHA256SUMS -p '*.zip'
           shasum -a 256 -c SHA256SUMS
-          ditto -x -k SpliceWarden-0.1.0-macOS-universal.zip .
+          ditto -x -k SpliceWarden-0.1.1-macOS-universal.zip .
           codesign --verify --strict --deep SpliceWarden.app
           xcrun stapler validate SpliceWarden.app
           spctl --assess --type execute -vv SpliceWarden.app
