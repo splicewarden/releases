@@ -22,11 +22,10 @@ jobs:
         shell: pwsh
         run: |
           & .\input\package.ps1 -InputDir "$PWD\input" -OutputDir "$PWD\out"
-      - name: Stage unsigned Store packages
+      - name: Fetch exact submitted packages
         shell: pwsh
         run: |
-          $files=(Get-ChildItem out\*.msix).FullName
-          gh release upload $env:DRAFT @files --clobber
+          gh release download $env:DRAFT -p '*.msix' -D out --clobber
           exit $LASTEXITCODE
       - name: Install and exercise x64 package
         shell: powershell
@@ -59,28 +58,46 @@ jobs:
             $deadline=[DateTime]::UtcNow.AddSeconds(40)
             do { Start-Sleep -Milliseconds 300; $p.Refresh() } until ($p.HasExited -or $p.MainWindowTitle -eq 'SpliceWarden' -or [DateTime]::UtcNow -gt $deadline)
             if ($p.HasExited -or $p.MainWindowTitle -ne 'SpliceWarden') { throw 'Installed desktop window missing' }
-            Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Drawing
-            $window=[Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
-            $condition=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,'Run example')
-            $button=$window.FindFirst([Windows.Automation.TreeScope]::Descendants,$condition)
-            if (!$button) { throw 'Demo action missing' }
-            Add-Type 'using System; using System.Text; using System.Runtime.InteropServices; public class WindowCapture { [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr target, uint flags); [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l); [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, StringBuilder text); [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int t,bool repaint); }'
+            Add-Type -AssemblyName System.Drawing
+            Add-Type @'
+          using System;
+          using System.Text;
+          using System.Collections.Generic;
+          using System.Runtime.InteropServices;
+          public class WindowCapture {
+              public delegate bool EnumProc(IntPtr h, IntPtr l);
+              [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr target, uint flags);
+              [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc cb, IntPtr l);
+              [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr hwnd,int msg,IntPtr w,StringBuilder l,uint flags,uint ms,out IntPtr result);
+              [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,int msg,IntPtr w,IntPtr l);
+              [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int t,bool repaint);
+              public static Dictionary<IntPtr,string> Children(IntPtr parent){
+                  var all=new Dictionary<IntPtr,string>();
+                  EnumChildWindows(parent,delegate(IntPtr h,IntPtr ignored){
+                      var b=new StringBuilder(4096); IntPtr result;
+                      SendMessageTimeout(h,13,(IntPtr)b.Capacity,b,2,500,out result);
+                      all[h]=b.ToString(); return true;
+                  },IntPtr.Zero);
+                  return all;
+              }
+          }
+          '@
             [WindowCapture]::MoveWindow($p.MainWindowHandle,0,0,1366,768,$true) | Out-Null
-            [WindowCapture]::SendMessage([IntPtr]$button.Current.NativeWindowHandle,245,[IntPtr]::Zero,[IntPtr]::Zero) | Out-Null
+            $deadline=[DateTime]::UtcNow.AddSeconds(40)
+            do {
+              Start-Sleep -Milliseconds 400
+              $all=[WindowCapture]::Children($p.MainWindowHandle)
+            } until (($all.Values -contains 'Free') -or [DateTime]::UtcNow -gt $deadline)
+            $button=$all.GetEnumerator() | Where-Object Value -eq 'Run example' | Select-Object -First 1
+            if (!$button) {throw ('Missing demo button: '+($all.Values -join ' | '))}
+            [WindowCapture]::PostMessage($button.Key,245,[IntPtr]::Zero,[IntPtr]::Zero) | Out-Null
             $deadline=[DateTime]::UtcNow.AddSeconds(30)
             do {
               Start-Sleep -Milliseconds 400
-              $texts=$window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
-              $values=foreach ($el in $texts) {
-                if ($el.Current.ControlType -eq [Windows.Automation.ControlType]::Edit -and $el.Current.NativeWindowHandle) {
-                  $buf=New-Object Text.StringBuilder 4096
-                  [WindowCapture]::SendMessage([IntPtr]$el.Current.NativeWindowHandle,13,[IntPtr]4096,$buf) | Out-Null
-                  $buf.ToString()
-                }
-              }
+              $values=[WindowCapture]::Children($p.MainWindowHandle).Values
             } until (($values -match 'Located 1 of 3') -or [DateTime]::UtcNow -gt $deadline)
-            if (!($values -match 'Located 1 of 3')) { throw ('GUI demo did not show the verified result: ' + ($values -join ' ')) }
-            $r=$window.Current.BoundingRectangle
+            if (!($values -match 'Located 1 of 3')) { throw ('GUI demo did not show the verified result: ' + ($values -join ' | ')) }
+            $r=@{Width=1366;Height=768}
             $bitmap=New-Object Drawing.Bitmap([int]$r.Width,[int]$r.Height)
             $g=[Drawing.Graphics]::FromImage($bitmap)
             $dc=$g.GetHdc()
