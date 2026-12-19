@@ -23,7 +23,7 @@ jobs:
         run: |
           & .\input\package.ps1 -InputDir "$PWD\input" -OutputDir "$PWD\out"
       - name: Install and exercise x64 package
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
           $publisher = 'CN=74F134AC-2A4C-408B-9259-DB0DDBA5E63B'
@@ -49,11 +49,32 @@ jobs:
             if (!$p.WaitForInputIdle(30000)) { throw 'Desktop UI failed to initialize' }
             $p.Refresh()
             if ($p.HasExited -or $p.MainWindowTitle -ne 'SpliceWarden') { throw 'Installed desktop window missing' }
+            Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Drawing
+            $window=[Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+            $condition=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,'Run example')
+            $button=$window.FindFirst([Windows.Automation.TreeScope]::Descendants,$condition)
+            if (!$button) { throw 'Demo action missing' }
+            $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $deadline=[DateTime]::UtcNow.AddSeconds(25)
+            do {
+              Start-Sleep -Milliseconds 300
+              $texts=$window.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
+              $values=foreach ($el in $texts) { $el.GetCurrentPropertyValue([Windows.Automation.ValuePattern]::ValueProperty) }
+            } until (($values -match 'Located 1 of 3') -or [DateTime]::UtcNow -gt $deadline)
+            if (!($values -match 'Located 1 of 3')) { throw 'GUI demo did not show the verified result' }
+            Add-Type 'using System; using System.Runtime.InteropServices; public class WindowCapture { [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr target, uint flags); }'
+            $r=$window.Current.BoundingRectangle
+            $bitmap=New-Object Drawing.Bitmap([int]$r.Width,[int]$r.Height)
+            $g=[Drawing.Graphics]::FromImage($bitmap)
+            $dc=$g.GetHdc()
+            try { if (![WindowCapture]::PrintWindow($p.MainWindowHandle,$dc,2)) { throw 'Capture failed' } } finally { $g.ReleaseHdc($dc); $g.Dispose() }
+            $bitmap.Save("$PWD/windows-demo.png",[Drawing.Imaging.ImageFormat]::Png)
+            $bitmap.Dispose()
           } finally { if (!$p.HasExited) { $p.Kill() } }
           exit 0
       - name: Save unsigned Store submissions to draft
         shell: pwsh
         run: |
           $files=(Get-ChildItem out\*.msix).FullName
-          gh release upload $env:DRAFT @files --clobber
+          gh release upload $env:DRAFT @files windows-demo.png --clobber
           exit $LASTEXITCODE
