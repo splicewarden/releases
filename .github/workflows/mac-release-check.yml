@@ -1,0 +1,28 @@
+name: Verify published macOS archive on Apple silicon
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: macos-15
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify and exercise published archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          gh release download v0.1.0 -p SHA256SUMS -p '*.zip'
+          shasum -a 256 -c SHA256SUMS
+          ditto -x -k SpliceWarden-0.1.0-macOS-universal.zip .
+          codesign --verify --strict --deep SpliceWarden.app
+          xcrun stapler validate SpliceWarden.app
+          spctl --assess --type execute -vv SpliceWarden.app
+          gh api "repos/$GH_REPO/contents/checks/handoff.py?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > handoff.py
+          python3 handoff.py SpliceWarden.app/Contents/MacOS/splicewarden-cli
+          open -n "$PWD/SpliceWarden.app"
+          sleep 5
+          pgrep -fx "$PWD/SpliceWarden.app/Contents/MacOS/SpliceWarden"
