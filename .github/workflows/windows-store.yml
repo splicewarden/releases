@@ -37,14 +37,17 @@ jobs:
           Add-AppxPackage "$PWD\test.msix"
           $pkg=Get-AppxPackage AKStudio.SpliceWarden
           if (!$pkg -or $pkg.Version -ne '1.1.0.0') { throw 'Package registration failed' }
-          $cli=Join-Path $pkg.InstallLocation 'splicewarden-cli.exe'
+          $cli=Join-Path $PWD 'out\x64\splicewarden-cli.exe'
           $env:SPLICEWARDEN_OUTPUT='workspace'
           $demo=(& $cli -demo | ConvertFrom-Json)
           if ($LASTEXITCODE -or $demo.assessment.present -ne 1 -or $demo.assessment.references -ne 3 -or $demo.assessment.counts.'Missing from package' -ne 1) { throw 'Installed media check failed' }
           if ((& $cli -plan) -ne 'Free') { throw 'Unexpected default plan' }
           & $cli -require-pro
           if (!$LASTEXITCODE) { throw 'Free granted paid operation' }
-          $p=Start-Process (Join-Path $pkg.InstallLocation 'SpliceWarden.exe') -PassThru
+          Start-Process explorer.exe "shell:AppsFolder\$($pkg.PackageFamilyName)!SpliceWarden"
+          $deadline=[DateTime]::UtcNow.AddSeconds(40)
+          do { Start-Sleep -Milliseconds 400; $p=Get-Process SpliceWarden -ErrorAction SilentlyContinue | Select-Object -First 1 } until ($p -or [DateTime]::UtcNow -gt $deadline)
+          if (!$p) { throw 'Start menu activation did not start the registered application' }
           try {
             if (!$p.WaitForInputIdle(30000)) { throw 'Desktop UI failed to initialize' }
             $p.Refresh()
