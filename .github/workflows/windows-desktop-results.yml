@@ -1,0 +1,26 @@
+name: Inspect release UI delivery differences
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Read result from release form
+        shell: pwsh
+        run: |
+          gh release download windows-0.1.0-candidate -p '*-x64.msix'
+          if ($LASTEXITCODE) { exit 1 }
+          $msix=(Get-Item *.msix)
+          if ((Get-FileHash $msix).Hash -ne '4e3fa855e9f40f3f6ab1f0bb0f29582a862afddb7fc96a2c49dcd532a4a5e432') { throw 'Unexpected package' }
+          [IO.Compression.ZipFile]::ExtractToDirectory($msix.FullName,"$PWD/pkg")
+          gh api "repos/$env:GH_REPO/contents/checks/WindowsHandoffView.cs?ref=$env:GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' | Set-Content -Encoding utf8 check.cs
+          if ($LASTEXITCODE) { exit 1 }
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:pkg/check.exe check.cs
+          if ($LASTEXITCODE) { exit 1 }
+          & .\pkg\check.exe
+          exit $LASTEXITCODE
