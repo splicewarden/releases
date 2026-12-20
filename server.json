@@ -2,14 +2,14 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.splicewarden/handoff",
   "title": "SpliceWarden",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Read media-reference counts from a user-selected SpliceWarden handoff assessment.",
   "websiteUrl": "https://splicewarden.com",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/splicewarden/releases/releases/download/v0.1.2/SpliceWarden-0.1.2.mcpb",
-      "fileSha256": "92115d99c9d098660788be2acc6fbb4c97aad0359696006f17b50db58e373ac9",
+      "identifier": "https://github.com/splicewarden/releases/releases/download/v0.1.3/SpliceWarden-0.1.3.mcpb",
+      "fileSha256": "ab2e08a0126049e59774a4e6697a75cd13f8372a35b220a92a62900ac6171b88",
       "transport": {
         "type": "stdio"
       }
