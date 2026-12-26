@@ -15,7 +15,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
-          gh release download v0.1.1 -p SHA256SUMS -p '*.zip' -p '*.mcpb'
+          gh release download v0.1.4 -p SHA256SUMS -p '*.zip' -p '*.mcpb' -p '*.tar.gz'
           shasum -a 256 -c SHA256SUMS
           brew tap aleksskoz/tap
           if brew help trust >/dev/null 2>&1; then brew trust --cask aleksskoz/tap/splicewarden; fi
