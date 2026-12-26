@@ -26,6 +26,14 @@ jobs:
           spctl --assess --type execute -vv SpliceWarden.app
           gh api "repos/$GH_REPO/contents/checks/handoff.py?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/handoff.py"
           python3 "$RUNNER_TEMP/handoff.py" SpliceWarden.app/Contents/MacOS/splicewarden-cli
-          open -n "$PWD/SpliceWarden.app"
+          open -n "$PWD/SpliceWarden.app" &
+          launcher=$!
+          binary="$PWD/SpliceWarden.app/Contents/MacOS/SpliceWarden"
+          for attempt in {1..30}; do
+            if pgrep -fx "$binary" >/dev/null; then break; fi
+            sleep 1
+          done
           sleep 5
-          pgrep -fx "$PWD/SpliceWarden.app/Contents/MacOS/SpliceWarden"
+          pid=$(pgrep -fx "$binary")
+          kill "$pid"
+          kill "$launcher" 2>/dev/null || true
